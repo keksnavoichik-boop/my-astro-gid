@@ -61,7 +61,7 @@
 <div class="card api-box" id="api-card">
     <div class="field" style="margin-bottom:0;">
         <label>🔑 Ключ Gemini API (сохранится в телефоне)</label>
-        <input type="password" id="api_key">
+        <input type="password" id="api_key" placeholder="AIzaSy...">
     </div>
 </div>
 
@@ -180,7 +180,7 @@ async function runHoroscope() {
     const values = {};
     
     fields.forEach(id => {
-        values[id] = document.getElementById(id).value.replace(/\s+/g, '');
+        values[id] = document.getElementById(id).value.replace(/[^\x20-\x7E]/g, '').trim();
         if (id !== 'api_key') values[id] = document.getElementById(id).value.trim();
         try { localStorage.setItem('astro_' + id, values[id]); } catch (e) {}
     });
@@ -212,19 +212,22 @@ async function runHoroscope() {
 3. **Влияние погоды и новостей:** как текущая погода в городе (${weather}) и события в мире (${news}) отразятся на настроении и делах.
 4. **Главный совет дня:** короткая рекомендация.`;
 
-        const url = `https://googleapis.com{encodeURIComponent(values.api_key)}`;
+        const url = "https://googleapis.com";
         
         let response;
         try {
             response = await fetch(url, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: {
+                    "Content-Type": "application/json",
+                    "x-goog-api-key": values.api_key
+                },
                 body: JSON.stringify({
                     contents: [{ role: "user", parts: [{ text: prompt }] }]
                 })
             });
         } catch (netErr) {
-            throw new Error(`Ошибка сети (${netErr.message}). Проверьте интернет или VPN.`);
+            throw new Error(`Браузер не смог подключиться к Google API (${netErr.message}). Попробуйте отключить блокировщик рекламы/DNS или сменить сеть.`);
         }
         
         const data = await response.json();
@@ -246,9 +249,4 @@ async function runHoroscope() {
         alert("Ошибка: " + err.message);
     } finally {
         btn.disabled = false;
-        btn.textContent = "Узнать прогноз на сегодня";
-    }
-}
-</script>
-</body>
-</html>
+    
