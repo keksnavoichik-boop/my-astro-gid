@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Астро-Портрет</title>
+    <script src="https://jsdelivr.net"></script>
+    <style>
+        :root {
+            --bg: #0b0c1a;
+            --card: #161830;
+            --accent: #8b5cf6;
+            --text: #f3f4f6;
+            --muted: #9ca3af;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 16px;
+            line-height: 1.5;
+        }
+        h1 { text-align: center; font-size: 1.5rem; color: #c4b5fd; margin: 10px 0 20px; }
+        .card {
+            background: var(--card);
+            padding: 18px;
+            border-radius: 16px;
+            border: 1px solid rgba(139, 92, 246, 0.25);
+            margin-bottom: 16px;
+        }
+        .field { margin-bottom: 14px; }
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+        input, select {
+            width: 100%; padding: 12px; border-radius: 10px;
+            border: 1px solid #374151; background: #0b0c1a;
+            color: #fff; font-size: 1rem; box-sizing: border-box;
+        }
+        button {
+            width: 100%; padding: 15px; background: var(--accent);
+            color: white; border: none; border-radius: 12px;
+            font-size: 1.05rem; font-weight: 600; cursor: pointer;
+            margin-top: 8px;
+        }
+        button:disabled { background: #4b5563; }
+        .badge {
+            display: inline-block; background: rgba(139, 92, 246, 0.2);
+            color: #ddd6fe; padding: 4px 10px; border-radius: 12px;
+            font-size: 0.8rem; margin: 0 6px 10px 0;
+        }
+        #result { display: none; }
+        #content h3, #content strong { color: #c4b5fd; }
+        .api-box { border-color: rgba(245, 158, 11, 0.3); }
+    </style>
+</head>
+<body>
+
+<h1>🔮 Персональный Астро-Гид</h1>
+
+<div class="card api-box" id="api-card">
+    <div class="field" style="margin-bottom:0;">
+        <label>🔑 Ключ Gemini API (сохранится в телефоне)</label>
+        <input type="password" id="api_key">
+    </div>
+</div>
+
+<div class="card">
+    <div class="field">
+        <label>Ваше имя</label>
+        <input type="text" id="name" placeholder="Например: Елена">
+    </div>
+    <div class="row">
+        <div class="field">
+            <label>Дата рождения</label>
+            <input type="date" id="birth_date">
+        </div>
+        <div class="field">
+            <label>Рост (см)</label>
+            <input type="number" id="height" placeholder="170">
+        </div>
+    </div>
+    <div class="field">
+        <label>Город (для погоды)</label>
+        <input type="text" id="city" placeholder="Москва / Берлин / Алматы">
+    </div>
+    <div class="row">
+        <div class="field">
+            <label>Цвет глаз</label>
+            <select id="eye_color">
+                <option value="Карие">Карие</option>
+                <option value="Голубые">Голубые</option>
+                <option value="Зелёные">Зелёные</option>
+                <option value="Серые">Серые</option>
+                <option value="Ореховые">Ореховые</option>
+            </select>
+        </div>
+        <div class="field">
+            <label>Цвет волос</label>
+            <select id="hair_color">
+                <option value="Русые">Русые</option>
+                <option value="Тёмные">Тёмные</option>
+                <option value="Светлые">Светлые</option>
+                <option value="Рыжие">Рыжие</option>
+                <option value="Каштановые">Каштановые</option>
+            </select>
+        </div>
+    </div>
+    <button id="btn" onclick="runHoroscope()">Узнать прогноз на сегодня</button>
+</div>
+
+<div class="card" id="result">
+    <div id="badges"></div>
+    <div id="content"></div>
+</div>
+
+<script>
+window.onload = () => {
+    try {
+        const fields = ['api_key', 'name', 'birth_date', 'height', 'city', 'eye_color', 'hair_color'];
+        fields.forEach(id => {
+            const saved = localStorage.getItem('astro_' + id);
+            if (saved) document.getElementById(id).value = saved;
+        });
+    } catch (e) {}
+};
+
+function getZodiac(dateStr) {
+    const d = new Date(dateStr);
+    const day = d.getDate(), month = d.getMonth() + 1;
+    const signs = [
+        [1, 20, "Козерог"], [2, 19, "Водолей"], [3, 20, "Рыбы"], [4, 20, "Овен"],
+        [5, 21, "Телец"], [6, 21, "Близнецы"], [7, 22, "Рак"], [8, 23, "Лев"],
+        [9, 23, "Дева"], [10, 23, "Весы"], [11, 22, "Скорпион"], [12, 22, "Стрелец"], [12, 31, "Козерог"]
+    ];
+    for (let [m, maxD, name] of signs) {
+        if ((month === m && day <= maxD) || month < m) return name;
+    }
+    return "Козерог";
+}
+
+async function getWeather(city) {
+    try {
+        const geoRes = await fetch(`https://open-meteo.com{encodeURIComponent(city)}&count=1&language=ru`);
+        const geoData = await geoRes.json();
+        if (!geoData.results) return "переменная облачность";
+        
+        const { latitude, longitude } = geoData.results[0];
+        const wRes = await fetch(`https://open-meteo.com{latitude}&longitude=${longitude}&current_weather=true`);
+        const wData = await wRes.json();
+        const temp = Math.round(wData.current_weather.temperature);
+        const code = wData.current_weather.weathercode;
+        
+        let desc = "ясно";
+        if (code >= 1 && code <= 3) desc = "облачно";
+        else if (code >= 45 && code <= 48) desc = "туман";
+        else if (code >= 51 && code <= 67) desc = "дождь";
+        else if (code >= 71 && code <= 77) desc = "снег";
+        else if (code >= 80) desc = "ливень или гроза";
+
+        return `${desc}, ${temp > 0 ? '+' + temp : temp}°C`;
+    } catch {
+        return "спокойная погода";
+    }
+}
+
+async function getNews() {
+    try {
+        const rssUrl = encodeURIComponent("https://lenta.ru");
+        const res = await fetch(`https://rss2json.com{rssUrl}`);
+        const data = await res.json();
+        return data.items.slice(0, 3).map(item => item.title).join("; ");
+    } catch {
+        return "стабильный информационный фон";
+    }
+}
+
+async function runHoroscope() {
+    const fields = ['api_key', 'name', 'birth_date', 'height', 'city', 'eye_color', 'hair_color'];
+    const values = {};
+    
+    fields.forEach(id => {
+        values[id] = document.getElementById(id).value.replace(/\s+/g, '');
+        if (id !== 'api_key') values[id] = document.getElementById(id).value.trim();
+        try { localStorage.setItem('astro_' + id, values[id]); } catch (e) {}
+    });
+
+    if (!values.api_key || !values.name || !values.birth_date || !values.city) {
+        alert("Заполните API-ключ, имя, дату рождения и город!");
+        return;
+    }
+
+    const btn = document.getElementById('btn');
+    btn.disabled = true;
+    btn.textContent = "⏳ Читаем звёзды, погоду и новости...";
+
+    try {
+        const zodiac = getZodiac(values.birth_date);
+        const [weather, news] = await Promise.all([getWeather(values.city), getNews()]);
+        const today = new Date().toLocaleDateString('ru-RU');
+
+        const prompt = `Сегодня ${today}. Составь глубокий персональный гороскоп на день для человека:
+- Имя: ${values.name}
+- Дата рождения: ${values.birth_date} (Знак зодиака: ${zodiac})
+- Внешность: глаза ${values.eye_color}, волосы ${values.hair_color}, рост ${values.height} см
+- Город и погода сейчас: ${values.city} (${weather})
+- Главные новости дня: ${news}
+
+Оформи ответ красиво (используй заголовки ### и жирный шрифт) по 4 блокам:
+1. **Тайна имени и внешности:** раскрой значение имени и как сочетание цвета глаз, волос и роста отражает характер и энергетику человека.
+2. **Знак зодиака, планеты и камни:** характер знака ${zodiac}, какие планеты влияют сегодня и какие камни-талисманы усилят удачу.
+3. **Влияние погоды и новостей:** как текущая погода в городе (${weather}) и события в мире (${news}) отразятся на настроении и делах.
+4. **Главный совет дня:** короткая рекомендация.`;
+
+        const url = `https://googleapis.com{encodeURIComponent(values.api_key)}`;
+        
+        let response;
+        try {
+            response = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    contents: [{ role: "user", parts: [{ text: prompt }] }]
+                })
+            });
+        } catch (netErr) {
+            throw new Error(`Ошибка сети (${netErr.message}). Проверьте интернет или VPN.`);
+        }
+        
+        const data = await response.json();
+        if (!response.ok || data.error) {
+            throw new Error(data.error ? data.error.message : `Код ответа сервера: ${response.status}`);
+        }
+
+        const text = data.candidates[0].content.parts[0].text;
+
+        document.getElementById('badges').innerHTML = `
+            <span class="badge">♈ ${zodiac}</span>
+            <span class="badge">🌤 ${weather}</span>
+        `;
+        document.getElementById('content').innerHTML = typeof marked !== 'undefined' ? marked.parse(text) : text.replace(/\n/g, '<br>');
+        document.getElementById('result').style.display = "block";
+        document.getElementById('result').scrollIntoView({ behavior: 'smooth' });
+
+    } catch (err) {
+        alert("Ошибка: " + err.message);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = "Узнать прогноз на сегодня";
+    }
+}
+</script>
+</body>
+</html>
